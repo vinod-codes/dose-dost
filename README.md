@@ -36,3 +36,72 @@ node server.js        # or: npm start
 No dependencies — Node.js stdlib only (`http` + `node:sqlite`). On first start it seeds fictional demo data: three schedules for "Kamala Amma (demo)" (Metformin 08:00 + 20:00, Amlodipine 09:00, Vitamin D3 Mon/Wed/Fri 13:00) and two demo contacts. The database is `dose-dost.sqlite`; delete it to reset.
 
 **Try it in 60 seconds:** add a schedule with a time 2 hours ago and a 30-minute grace window, then reload — the dose shows as missed and an alert appears in the log.
+
+## Features
+
+| Feature | What it does |
+|---|---|
+| Caregiver schedules | Medicine, dose, times, weekdays, grace window and notes |
+| Today's dashboard | Doses auto-generated daily, labelled upcoming / due / overdue / taken / missed |
+| One-tap confirmation | Mark a dose taken; a second tap is rejected (HTTP 409) |
+| Missed-dose alerts | Past the grace window, the dose is missed and an alert goes to the family log |
+| Kannada + English | One button switches the whole interface |
+| Emergency contacts | Add/delete contacts, print-friendly |
+| Elderly-first design | 22px+ type, 30px medicine names, big touch targets |
+
+## Example output
+
+Verified live 3 Dec 2026 on a temporary database:
+
+- Seeded demo: **3 doses, 0 taken, 0 missed, 3 pending**.
+- A schedule "LiveMed" with a dose time 2 hours past and a 30-minute grace window → `newlyMissed: 1`, the dose showed `status: "missed"`, and the alert log read: *"Missed dose: LiveMed (1 tablet) for Live Test Amma at 02:16 — grace window of 30 min passed with no confirmation."*
+- Marked a demo Metformin dose taken → `status: "taken"`; tapping it again returned **HTTP 409**.
+
+## Tech stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Language | Node.js 24 | Built-in `http` and `node:sqlite` — no dependencies |
+| Storage | SQLite | Schedules, doses, alerts and contacts in one local file |
+| Frontend | Plain HTML + JS | One big-button dashboard, no framework |
+| Language | Kannada + English toggle | Whichever language the parent reads |
+
+## Project structure
+
+| File | What it is |
+|---|---|
+| `server.js` | HTTP server + SQLite storage + all API routes |
+| `lib.js` | Pure scheduling helpers (time, grace window, validation) |
+| `public/index.html` | The whole UI: dashboard, schedule form, alerts, contacts, EN/KN toggle |
+| `tests/test.js` | 9 tests: unit + live HTTP end-to-end |
+| `package.json` | No dependencies; `npm start` / `npm test` |
+| `dose-dost.sqlite` | Created on first run (demo-seeded); delete to reset |
+
+## API
+
+`GET /health` · `GET /` (the UI) · `GET/POST /api/schedules` · `DELETE /api/schedules/:id` · `GET /api/today` (runs the missed-dose check) · `POST /api/doses/:id/taken` · `POST /api/doses/:id/skipped` · `GET /api/alerts` · `GET/POST /api/contacts` · `DELETE /api/contacts/:id`
+
+## Testing
+
+```bash
+npm test
+```
+
+9 tests, all passing, verified 3 Dec 2026 — time parsing, weekday matching, grace-window logic, dose states, validation, and three live HTTP end-to-end tests (double-mark rejected; missed dose → alert logged once; invalid schedule rejected + contacts CRUD).
+
+## Limits
+
+- **Reminders and alerts are in-app only — there is no SMS.** No SMS gateway is wired in; one (e.g. Twilio/MSG91) would plug in where alerts are created in `server.js` (`refreshToday` → `logAlert`), but it is not implemented and no SMS is sent.
+- **This is not a medical device and gives no medical advice.** It does not recommend medicines, doses, or schedules, and must never be used to decide what medicine to take or when. All schedules come from the caregiver, based on a doctor's prescription.
+- **Demo data is fictional.** The seeded patient, medicines, and phone numbers (+91 90000 00000, +91 91111 11111) are invented for the demo and must be replaced with real data before any real use.
+- **Single household, single device.** No accounts, no login, no sync between devices; the SQLite file lives on the machine running the server, and the alert log is only visible to someone who opens the dashboard.
+- **No offline or background reminders.** The missed-dose check runs when the dashboard loads (and every minute while it is open); it does not push notifications or run when the server is off.
+- **Runs locally only.** Not deployed anywhere.
+
+## Contributing
+
+Personal project by Vinod Guruswamy — issues and suggestions welcome.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

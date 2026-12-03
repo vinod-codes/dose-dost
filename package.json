@@ -1,0 +1,1 @@
+{"description":"Medicine-dose companion for elderly parents — caregiver-set schedules, big-button dose tracking, Kannada + English, in-app family alerts for missed doses.","license":"MIT","main":"server.js","name":"dose-dost","scripts":{"start":"node server.js","test":"node --test tests/test.js"},"version":"1.0.0"}

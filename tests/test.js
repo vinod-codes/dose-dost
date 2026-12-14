@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { timeToMinutes, isScheduledToday, isMissed, doseState, validateSchedule, dateKey } = require('../lib');
-const { createServer } = require('../server');
+const { timeToMinutes, isScheduledToday, isMissed, isMissedOn, doseState, validateSchedule, dateKey } = require('../lib');
+const { createServer, refreshToday } = require('../server');
 
 // ---------- Pure logic ----------
 
@@ -60,6 +60,24 @@ test('validateSchedule catches missing fields and bad times', () => {
 
 test('dateKey formats local YYYY-MM-DD', () => {
   assert.equal(dateKey(new Date(2026, 0, 5, 9, 30)), '2026-01-05');
+});
+
+test('isMissedOn handles late-night doses across midnight and past days', () => {
+  // 23:50 dose with 30 min grace: deadline is 00:20 the next day.
+  assert.equal(isMissedOn('2026-12-03', '23:50', 30, 'pending', new Date(2026, 11, 4, 0, 10)), false); // within grace
+  assert.equal(isMissedOn('2026-12-03', '23:50', 30, 'pending', new Date(2026, 11, 4, 0, 21)), true); // just past deadline
+  assert.equal(isMissedOn('2026-12-03', '23:50', 30, 'pending', new Date(2026, 11, 4, 7, 0)), true); // next morning
+  assert.equal(isMissedOn('2026-12-01', '08:00', 30, 'pending', new Date(2026, 11, 4, 7, 0)), true); // past day
+  assert.equal(isMissedOn('2026-12-04', '08:00', 30, 'pending', new Date(2026, 11, 4, 8, 15)), false); // within grace today
+  assert.equal(isMissedOn('2026-12-03', '23:50', 30, 'taken', new Date(2026, 11, 4, 7, 0)), false); // taken never misses
+});
+
+test('UI: "Every day" option parses to an empty days list, not [0] (Sunday only)', () => {
+  // Regression guard for the addSchedule() blocker: splitting "" gave
+  // [""] -> [0]. The form must keep "" as [] (= every day in lib.js).
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(html, /raw === '' \? \[\]/);
+  assert.doesNotMatch(html, /String\(f\.get\('days'\) \|\| ''\)\.split/);
 });
 
 // ---------- Live HTTP end to end ----------
@@ -165,6 +183,91 @@ test('HTTP: invalid schedule is rejected; contacts CRUD works', async () => {
     const del = await req(port, `/api/contacts/${c.body.id}`, { method: 'DELETE' });
     assert.equal(del.status, 200);
     assert.equal((await req(port, '/api/contacts')).body.length, 0);
+  } finally {
+    server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+function insertSchedule(db, { times, days, grace = 30, created }) {
+  const r = db.prepare(
+    'INSERT INTO schedules (patient_name, medicine_name, dose, times, days, grace_minutes, caregiver_name, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run('Test Amma', 'TestMed', '1 tablet', JSON.stringify(times), JSON.stringify(days), grace, '', '', created.toISOString());
+  return r.lastInsertRowid;
+}
+
+test('refreshToday: an every-day schedule produces doses on Monday and every weekday', async () => {
+  const { server, db, tmp } = await startTestServer();
+  try {
+    // Created Sunday 6 Dec 2026; days: [] means every day.
+    const sid = insertSchedule(db, { times: ['08:00'], days: [], created: new Date(2026, 11, 6, 9, 0) });
+    // Monday 7 Dec 2026 at 07:00 — the dose must exist and be pending.
+    refreshToday(db, new Date(2026, 11, 7, 7, 0));
+    const monday = db.prepare("SELECT * FROM dose_events WHERE schedule_id = ? AND date = '2026-12-07'").all(sid);
+    assert.equal(monday.length, 1);
+    assert.equal(monday[0].status, 'pending');
+    // Each weekday Mon 7 Dec .. Sun 13 Dec gets exactly one dose.
+    for (let day = 7; day <= 13; day++) {
+      refreshToday(db, new Date(2026, 11, day, 7, 0));
+      const key = `2026-12-${String(day).padStart(2, '0')}`;
+      const n = db.prepare('SELECT COUNT(*) AS n FROM dose_events WHERE schedule_id = ? AND date = ?').get(sid, key).n;
+      assert.equal(n, 1, `expected a dose on ${key}`);
+    }
+  } finally {
+    server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('refreshToday sweep: 23:50 dose is missed next morning; past-day doses are missed; within-grace stays pending', async () => {
+  const { server, db, tmp } = await startTestServer();
+  try {
+    const sid = insertSchedule(db, { times: ['23:50'], days: [], grace: 30, created: new Date(2026, 11, 1, 9, 0) });
+    const statusOn = (date) => db.prepare('SELECT status FROM dose_events WHERE schedule_id = ? AND date = ?').get(sid, date).status;
+    const alertCount = () => db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE schedule_id = ?').get(sid).n;
+
+    // App first opened 3 Dec 23:00: doses for 1-2 Dec were never checked
+    // on their own days, but the sweep still marks them missed.
+    refreshToday(db, new Date(2026, 11, 3, 23, 0));
+    assert.equal(statusOn('2026-12-01'), 'missed'); // past day
+    assert.equal(statusOn('2026-12-02'), 'missed'); // past day
+    assert.equal(statusOn('2026-12-03'), 'pending'); // tonight, deadline 00:20
+    assert.equal(alertCount(), 2);
+
+    // Next morning: last night's 23:50 dose is now missed.
+    refreshToday(db, new Date(2026, 11, 4, 7, 0));
+    assert.equal(statusOn('2026-12-03'), 'missed');
+    assert.equal(alertCount(), 3);
+
+    // 4 Dec dose checked at 00:10 on 5 Dec: inside its grace window.
+    refreshToday(db, new Date(2026, 11, 5, 0, 10));
+    assert.equal(statusOn('2026-12-04'), 'pending');
+
+    // One minute past the 00:20 deadline: missed.
+    refreshToday(db, new Date(2026, 11, 5, 0, 21));
+    assert.equal(statusOn('2026-12-04'), 'missed');
+  } finally {
+    server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('HTTP: DELETE of nonexistent ids returns 404; oversize body returns 413', async () => {
+  const { server, db, port, tmp } = await startTestServer();
+  try {
+    assert.equal((await req(port, '/api/schedules/9999', { method: 'DELETE' })).status, 404);
+    assert.equal((await req(port, '/api/contacts/9999', { method: 'DELETE' })).status, 404);
+
+    // Deleting a real schedule still works, and a second delete is a 404.
+    const created = await req(port, '/api/schedules', {
+      method: 'POST', body: JSON.stringify({
+        patient_name: 'Test Amma', medicine_name: 'DelMed', dose: '1 tablet', times: ['08:00'], days: [],
+      }),
+    });
+    assert.equal(created.status, 201);
+    assert.equal((await req(port, `/api/schedules/${created.body.id}`, { method: 'DELETE' })).status, 200);
+    assert.equal((await req(port, `/api/schedules/${created.body.id}`, { method: 'DELETE' })).status, 404);
+
+    const big = JSON.stringify({ patient_name: 'x'.repeat(1100000), medicine_name: 'M', dose: '1', times: ['08:00'] });
+    const r = await req(port, '/api/schedules', { method: 'POST', body: big });
+    assert.equal(r.status, 413);
   } finally {
     server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
   }

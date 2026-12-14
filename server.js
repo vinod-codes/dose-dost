@@ -8,9 +8,12 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { dateKey, isScheduledToday, isMissed, doseState, validateSchedule } = require('./lib');
+const { dateKey, isScheduledToday, isMissedOn, doseState, validateSchedule } = require('./lib');
 
 const PORT = Number(process.env.PORT || 8103);
+// Health data with no authentication yet: listen on localhost only by
+// default. Set HOST=0.0.0.0 only behind a login or a trusted reverse proxy.
+const HOST = process.env.HOST || '127.0.0.1';
 const DB_PATH = process.env.DOSE_DOST_DB || path.join(__dirname, 'dose-dost.sqlite');
 
 function openDb(dbPath) {
@@ -78,8 +81,13 @@ function seedDemo(db) {
   cIns.run('Family Doctor (demo)', 'Doctor', '+91 91111 11111', now);
 }
 
-// Ensure today's dose rows exist for every active schedule, and flip any
-// pending dose past its grace window to missed + log one family alert.
+// Ensure dose rows exist for every active schedule, and flip any pending
+// dose past its grace window to missed + log one family alert.
+// Rows are backfilled from each schedule's creation date (at most 31 days
+// back) through today, so doses from days when the app was never opened
+// still get rows. The sweep then compares full datetimes across all
+// pending rows, so a 23:50 dose checked the next morning — and pending
+// doses from previous days — are correctly marked missed.
 function refreshToday(db, date = new Date()) {
   const key = dateKey(date);
   const schedules = db.prepare('SELECT * FROM schedules').all();
@@ -88,22 +96,32 @@ function refreshToday(db, date = new Date()) {
   const markMissed = db.prepare("UPDATE dose_events SET status = 'missed' WHERE id = ?");
   const logAlert = db.prepare(
     'INSERT OR IGNORE INTO alerts (schedule_id, date, time, message, created_at) VALUES (?, ?, ?, ?, ?)');
+  const windowStart = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 31);
   for (const s of schedules) {
     let days = [];
     let times = [];
     try { days = JSON.parse(s.days); } catch { days = []; }
     try { times = JSON.parse(s.times); } catch { times = []; }
-    if (!isScheduledToday(days, date)) continue;
-    for (const t of times) ensure.run(s.id, key, t, 'pending');
+    if (!times.length) continue;
+    const created = new Date(s.created_at);
+    let start = Number.isNaN(created.getTime())
+      ? new Date(date.getFullYear(), date.getMonth(), date.getDate())
+      : new Date(created.getFullYear(), created.getMonth(), created.getDate());
+    if (start < windowStart) start = windowStart;
+    for (let d = new Date(start); d <= date; d.setDate(d.getDate() + 1)) {
+      if (!isScheduledToday(days, d)) continue;
+      const k = dateKey(d);
+      for (const t of times) ensure.run(s.id, k, t, 'pending');
+    }
   }
   const pending = db.prepare(
-    "SELECT de.*, s.medicine_name, s.dose, s.patient_name, s.grace_minutes FROM dose_events de JOIN schedules s ON s.id = de.schedule_id WHERE de.date = ? AND de.status = 'pending'").all(key);
+    "SELECT de.*, s.medicine_name, s.dose, s.patient_name, s.grace_minutes FROM dose_events de JOIN schedules s ON s.id = de.schedule_id WHERE de.status = 'pending' AND de.date <= ?").all(key);
   let newlyMissed = 0;
   for (const d of pending) {
-    if (isMissed(d.time, d.grace_minutes, 'pending', date)) {
+    if (isMissedOn(d.date, d.time, d.grace_minutes, 'pending', date)) {
       markMissed.run(d.id);
-      const msg = `Missed dose: ${d.medicine_name} (${d.dose}) for ${d.patient_name} at ${d.time} — grace window of ${d.grace_minutes} min passed with no confirmation.`;
-      logAlert.run(d.schedule_id, key, d.time, msg, new Date().toISOString());
+      const msg = `Missed dose: ${d.medicine_name} (${d.dose}) for ${d.patient_name} on ${d.date} at ${d.time} — grace window of ${d.grace_minutes} min passed with no confirmation.`;
+      logAlert.run(d.schedule_id, d.date, d.time, msg, new Date().toISOString());
       newlyMissed += 1;
     }
   }
@@ -131,10 +149,24 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
     };
     const readBody = () => new Promise((resolve, reject) => {
       let data = '';
-      req.on('data', (c) => { data += c; if (data.length > 1e6) req.destroy(); });
+      let tooLarge = false;
+      req.on('data', (c) => {
+        if (tooLarge) return; // keep draining so the 413 response stays clean
+        data += c;
+        if (data.length > 1e6) { tooLarge = true; data = ''; }
+      });
       req.on('end', () => {
+        if (tooLarge) {
+          const err = new Error('Request body too large.');
+          err.status = 413;
+          return reject(err);
+        }
         if (!data) return resolve({});
-        try { resolve(JSON.parse(data)); } catch { reject(new Error('Invalid JSON')); }
+        try { resolve(JSON.parse(data)); } catch {
+          const err = new Error('Invalid JSON');
+          err.status = 400;
+          reject(err);
+        }
       });
       req.on('error', reject);
     });
@@ -168,9 +200,10 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
         }
         const schedDel = url.pathname.match(/^\/api\/schedules\/(\d+)$/);
         if (req.method === 'DELETE' && schedDel) {
+          const r = db.prepare('DELETE FROM schedules WHERE id = ?').run(schedDel[1]);
+          if (!r.changes) return send(404, { error: 'Schedule not found.' });
           db.prepare('DELETE FROM dose_events WHERE schedule_id = ?').run(schedDel[1]);
           db.prepare('DELETE FROM alerts WHERE schedule_id = ?').run(schedDel[1]);
-          db.prepare('DELETE FROM schedules WHERE id = ?').run(schedDel[1]);
           return send(200, { deleted: Number(schedDel[1]) });
         }
 
@@ -231,13 +264,14 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
         }
         const contactDel = url.pathname.match(/^\/api\/contacts\/(\d+)$/);
         if (req.method === 'DELETE' && contactDel) {
-          db.prepare('DELETE FROM contacts WHERE id = ?').run(contactDel[1]);
+          const r = db.prepare('DELETE FROM contacts WHERE id = ?').run(contactDel[1]);
+          if (!r.changes) return send(404, { error: 'Contact not found.' });
           return send(200, { deleted: Number(contactDel[1]) });
         }
 
         return send(404, { error: 'Not found.' });
       } catch (err) {
-        return send(500, { error: err.message });
+        return send(err.status || 500, { error: err.message });
       }
     })();
   });
@@ -247,8 +281,8 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
 
 if (require.main === module) {
   const { server } = createServer();
-  server.listen(PORT, () => {
-    console.log(`dose-dost running at http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`dose-dost running at http://${HOST}:${PORT}`);
     console.log('Demo data seeded (fictional). Alerts are in-app only — no SMS.');
   });
 }

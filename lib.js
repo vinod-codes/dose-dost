@@ -42,6 +42,34 @@ function isMissed(scheduledTime, graceMinutes, status, date = new Date()) {
 }
 
 /**
+ * Absolute deadline (Date) for a dose on a given YYYY-MM-DD date:
+ * scheduled time + grace window. Returns null for malformed input.
+ * Unlike the same-day clock comparison in isMissed, this stays correct
+ * for late-night doses whose grace window ends after midnight.
+ */
+function doseDeadline(dateStr, scheduledTime, graceMinutes) {
+  const sched = timeToMinutes(scheduledTime);
+  if (sched === null || typeof dateStr !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!m) return null;
+  const grace = Number.isFinite(graceMinutes) && graceMinutes >= 0 ? graceMinutes : 30;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, sched + grace);
+}
+
+/**
+ * Is a dose missed, comparing full datetimes? Use this for the
+ * missed-dose sweep: it catches late-night doses checked the next
+ * morning and pending doses from previous days.
+ * `status` must be 'pending' for a miss to apply.
+ */
+function isMissedOn(dateStr, scheduledTime, graceMinutes, status, now = new Date()) {
+  if (status !== 'pending') return false;
+  const deadline = doseDeadline(dateStr, scheduledTime, graceMinutes);
+  if (!deadline) return false;
+  return now.getTime() > deadline.getTime();
+}
+
+/**
  * Human label for how a dose sits relative to now:
  * 'upcoming' | 'due' (within grace window) | 'overdue' (past grace).
  */
@@ -96,4 +124,4 @@ function dateKey(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
-module.exports = { timeToMinutes, nowMinutes, isScheduledToday, isMissed, doseState, validateSchedule, dateKey };
+module.exports = { timeToMinutes, nowMinutes, isScheduledToday, isMissed, doseDeadline, isMissedOn, doseState, validateSchedule, dateKey };

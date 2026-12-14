@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-339933.svg)](https://nodejs.org/)
-[![Tests: 9 passing](https://img.shields.io/badge/tests-9%20passing-brightgreen.svg)](#testing)
+[![Tests: 14 passing](https://img.shields.io/badge/tests-14%20passing-brightgreen.svg)](#testing)
 
 ```
 $ node server.js
@@ -54,7 +54,7 @@ No dependencies — Node.js stdlib only (`http` + `node:sqlite`). On first start
 Verified live 3 Dec 2026 on a temporary database:
 
 - Seeded demo: **3 doses, 0 taken, 0 missed, 3 pending**.
-- A schedule "LiveMed" with a dose time 2 hours past and a 30-minute grace window → `newlyMissed: 1`, the dose showed `status: "missed"`, and the alert log read: *"Missed dose: LiveMed (1 tablet) for Live Test Amma at 02:16 — grace window of 30 min passed with no confirmation."*
+- A schedule "LiveMed" with a dose time 2 hours past and a 30-minute grace window → `newlyMissed: 1`, the dose showed `status: "missed"`, and the alert log read: *"Missed dose: LiveMed (1 tablet) for Live Test Amma on 2026-12-03 at 02:16 — grace window of 30 min passed with no confirmation."*
 - Marked a demo Metformin dose taken → `status: "taken"`; tapping it again returned **HTTP 409**.
 
 ## Tech stack
@@ -73,7 +73,7 @@ Verified live 3 Dec 2026 on a temporary database:
 | `server.js` | HTTP server + SQLite storage + all API routes |
 | `lib.js` | Pure scheduling helpers (time, grace window, validation) |
 | `public/index.html` | The whole UI: dashboard, schedule form, alerts, contacts, EN/KN toggle |
-| `tests/test.js` | 9 tests: unit + live HTTP end-to-end |
+| `tests/test.js` | 14 tests: unit + live HTTP end-to-end |
 | `package.json` | No dependencies; `npm start` / `npm test` |
 | `dose-dost.sqlite` | Created on first run (demo-seeded); delete to reset |
 
@@ -87,7 +87,7 @@ Verified live 3 Dec 2026 on a temporary database:
 npm test
 ```
 
-9 tests, all passing, verified 3 Dec 2026 — time parsing, weekday matching, grace-window logic, dose states, validation, and three live HTTP end-to-end tests (double-mark rejected; missed dose → alert logged once; invalid schedule rejected + contacts CRUD).
+14 tests, all passing, verified 14 Dec 2026 — time parsing, weekday matching, grace-window logic, dose states, validation, three live HTTP end-to-end tests (double-mark rejected; missed dose → alert logged once; invalid schedule rejected + contacts CRUD), plus regression tests for every-day schedules producing doses on every weekday, the missed-dose sweep across midnight and past days, and 404/413 error handling.
 
 ## Limits
 
@@ -96,7 +96,7 @@ npm test
 - **Demo data is fictional.** The seeded patient, medicines, and phone numbers (+91 90000 00000, +91 91111 11111) are invented for the demo and must be replaced with real data before any real use.
 - **Single household, single device.** No accounts, no login, no sync between devices; the SQLite file lives on the machine running the server, and the alert log is only visible to someone who opens the dashboard.
 - **No offline or background reminders.** The missed-dose check runs when the dashboard loads (and every minute while it is open); it does not push notifications or run when the server is off.
-- **Runs locally only.** Not deployed anywhere.
+- **Runs locally only.** Not deployed anywhere. The server binds to `127.0.0.1` by default because there is no login yet; set `HOST=0.0.0.0` only behind a login or a trusted reverse proxy.
 
 ## Contributing
 

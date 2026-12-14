@@ -51,6 +51,7 @@
   <button class="lang-btn" id="langBtn" onclick="toggleLang()">ಕನ್ನಡ</button>
 </header>
 <main>
+  <div id="errorBar" class="alert" role="alert" style="display:none"></div>
   <section>
     <h2 data-i18n="today">Today's doses</h2>
     <div class="summary" id="summary"></div>
@@ -67,18 +68,18 @@
     <h2 data-i18n="add">Add a medicine schedule</h2>
     <form id="schedForm" onsubmit="return addSchedule(event)">
       <div class="row">
-        <div><label data-i18n="patient">Patient name</label><input name="patient_name" required placeholder="e.g. Kamala Amma"></div>
-        <div><label data-i18n="caregiver">Caregiver name</label><input name="caregiver_name" placeholder="e.g. Vinod"></div>
+        <div><label for="f-patient" data-i18n="patient">Patient name</label><input id="f-patient" name="patient_name" required placeholder="e.g. Kamala Amma"></div>
+        <div><label for="f-caregiver" data-i18n="caregiver">Caregiver name</label><input id="f-caregiver" name="caregiver_name" placeholder="e.g. Vinod"></div>
       </div>
       <div class="row">
-        <div><label data-i18n="medicine">Medicine name</label><input name="medicine_name" required placeholder="e.g. Metformin"></div>
-        <div><label data-i18n="dose">Dose</label><input name="dose" required placeholder="e.g. 1 tablet"></div>
+        <div><label for="f-medicine" data-i18n="medicine">Medicine name</label><input id="f-medicine" name="medicine_name" required placeholder="e.g. Metformin"></div>
+        <div><label for="f-dose" data-i18n="dose">Dose</label><input id="f-dose" name="dose" required placeholder="e.g. 1 tablet"></div>
       </div>
-      <label data-i18n="times">Times of day (comma separated, 24-hour)</label>
-      <input name="times" required placeholder="08:00, 20:00">
+      <label for="f-times" data-i18n="times">Times of day (comma separated, 24-hour)</label>
+      <input id="f-times" name="times" required placeholder="08:00, 20:00">
       <div class="row">
-        <div><label data-i18n="days">Days of week</label>
-          <select name="days">
+        <div><label for="f-days" data-i18n="days">Days of week</label>
+          <select id="f-days" name="days">
             <option value="">Every day</option>
             <option value="1,2,3,4,5">Weekdays only</option>
             <option value="0,6">Weekends only</option>
@@ -86,10 +87,10 @@
             <option value="2,4,6">Tue, Thu, Sat</option>
           </select>
         </div>
-        <div><label data-i18n="grace">Grace window (minutes)</label><input name="grace_minutes" type="number" min="0" max="240" value="30"></div>
+        <div><label for="f-grace" data-i18n="grace">Grace window (minutes)</label><input id="f-grace" name="grace_minutes" type="number" min="0" max="240" value="30"></div>
       </div>
-      <label data-i18n="notes">Notes (optional)</label>
-      <input name="notes" placeholder="e.g. With breakfast">
+      <label for="f-notes" data-i18n="notes">Notes (optional)</label>
+      <input id="f-notes" name="notes" placeholder="e.g. With breakfast">
       <p><button class="big btn-taken" type="submit" data-i18n="save">Save schedule</button></p>
     </form>
     <div id="schedules"></div>
@@ -101,10 +102,10 @@
     <div id="contacts"></div>
     <form onsubmit="return addContact(event)">
       <div class="row">
-        <div><label data-i18n="cname">Name</label><input name="name" required></div>
-        <div><label data-i18n="crelation">Relation</label><input name="relation" placeholder="e.g. Son"></div>
+        <div><label for="c-name" data-i18n="cname">Name</label><input id="c-name" name="name" required autocomplete="name"></div>
+        <div><label for="c-relation" data-i18n="crelation">Relation</label><input id="c-relation" name="relation" placeholder="e.g. Son"></div>
       </div>
-      <label data-i18n="cphone">Phone</label><input name="phone" required placeholder="+91 …">
+      <label for="c-phone" data-i18n="cphone">Phone</label><input id="c-phone" name="phone" type="tel" required autocomplete="tel" placeholder="+91 …">
       <p><button class="big btn-taken" type="submit" data-i18n="addContact">Add contact</button>
       <button class="big btn-skip" type="button" onclick="window.print()" data-i18n="print">🖨 Print contact list</button></p>
     </form>
@@ -129,7 +130,9 @@ const I18N = {
     skipped: "Skipped", markTaken: "✓ I took it", skip: "Skip", noDoses: "No doses scheduled for today.",
     noAlerts: "No alerts. All doses on track so far. 🎉", noContacts: "No contacts yet.",
     total: "Total", done: "Taken", left: "Left", missedCount: "Missed",
-    everyDay: "Every day", delete: "Delete", confirmDelete: "Delete this schedule?"
+    everyDay: "Every day", delete: "Delete", confirmDelete: "Delete this schedule?",
+    loadFailed: "Could not load your medicines. Please check the connection and try again.",
+    actionFailed: "That did not save. Please try again.", retry: "Retry"
   },
   kn: {
     tagline: "ವಯಸ್ಸಾದ ಪೋಷಕರಿಗೆ ಔಷಧಿ ಸ್ನೇಹಿತ — ಒಮ್ಮೆ ಹೊಂದಿಸಿ, ಪ್ರತಿ ಮಾತ್ರೆಗೆ ಒಮ್ಮೆ ಒತ್ತಿ.",
@@ -145,7 +148,9 @@ const I18N = {
     skipped: "ಬಿಟ್ಟೆ", markTaken: "✓ ತೆಗೆದುಕೊಂಡೆ", skip: "ಬಿಡಿ", noDoses: "ಇಂದು ಯಾವುದೇ ಮಾತ್ರೆಗಳಿಲ್ಲ.",
     noAlerts: "ಯಾವುದೇ ಎಚ್ಚರಿಕೆಗಳಿಲ್ಲ. ಎಲ್ಲವೂ ಸರಿಯಾಗಿದೆ. 🎉", noContacts: "ಇನ್ನೂ ಸಂಪರ್ಕಗಳಿಲ್ಲ.",
     total: "ಒಟ್ಟು", done: "ತೆಗೆದುಕೊಂಡಿದ್ದು", left: "ಬಾಕಿ", missedCount: "ತಪ್ಪಿದ್ದು",
-    everyDay: "ಪ್ರತಿದಿನ", delete: "ಅಳಿಸಿ", confirmDelete: "ಈ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಅಳಿಸಬೇಕೇ?"
+    everyDay: "ಪ್ರತಿದಿನ", delete: "ಅಳಿಸಿ", confirmDelete: "ಈ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಅಳಿಸಬೇಕೇ?",
+    loadFailed: "ಔಷಧಿಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    actionFailed: "ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", retry: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"
   }
 };
 let lang = localStorage.getItem('dose-dost-lang') || 'en';
@@ -167,10 +172,21 @@ async function api(path, opts) {
 }
 const dayNames = { 0:'Sun', 1:'Mon', 2:'Tue', 3:'Wed', 4:'Thu', 5:'Fri', 6:'Sat' };
 
+function showError(msg) {
+  const bar = document.getElementById('errorBar');
+  bar.innerHTML = `⚠ ${esc(msg)} <button class="btn-del" onclick="loadAll()">${t('retry')}</button>`;
+  bar.style.display = 'block';
+}
+function clearError() { document.getElementById('errorBar').style.display = 'none'; }
+
+let loadedOnce = false;
 async function loadAll() {
+  try {
   const [today, alerts, schedules, contacts] = await Promise.all([
     api('/api/today'), api('/api/alerts'), api('/api/schedules'), api('/api/contacts')
   ]);
+  clearError();
+  loadedOnce = true;
   document.getElementById('summary').innerHTML =
     `<span class="pill">${t('total')}: ${today.counts.total}</span>` +
     `<span class="pill">${t('done')}: ${today.counts.taken}</span>` +
@@ -196,12 +212,26 @@ async function loadAll() {
     ? contacts.map(c => `<div class="contact"><b>${esc(c.name)}</b> ${c.relation ? '— ' + esc(c.relation) : ''}<br>📞 ${esc(c.phone)}
       <button class="btn-del" onclick="delContact(${c.id})">${t('delete')}</button></div>`).join('')
     : `<p>${t('noContacts')}</p>`;
+  } catch (err) {
+    showError(t('loadFailed') + ' (' + err.message + ')');
+    if (!loadedOnce) document.getElementById('doses').innerHTML = `<p>${t('loadFailed')}</p>`;
+  }
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
 
-async function markDose(id, action) { await api(`/api/doses/${id}/${action}`, { method: 'POST' }); loadAll(); }
-async function delSchedule(id) { if (confirm(t('confirmDelete'))) { await api(`/api/schedules/${id}`, { method: 'DELETE' }); loadAll(); } }
-async function delContact(id) { await api(`/api/contacts/${id}`, { method: 'DELETE' }); loadAll(); }
+async function markDose(id, action) {
+  try { await api(`/api/doses/${id}/${action}`, { method: 'POST' }); loadAll(); }
+  catch (err) { showError(t('actionFailed') + ' (' + err.message + ')'); }
+}
+async function delSchedule(id) {
+  if (!confirm(t('confirmDelete'))) return;
+  try { await api(`/api/schedules/${id}`, { method: 'DELETE' }); loadAll(); }
+  catch (err) { showError(t('actionFailed') + ' (' + err.message + ')'); }
+}
+async function delContact(id) {
+  try { await api(`/api/contacts/${id}`, { method: 'DELETE' }); loadAll(); }
+  catch (err) { showError(t('actionFailed') + ' (' + err.message + ')'); }
+}
 async function addSchedule(e) {
   e.preventDefault();
   const f = new FormData(e.target);
@@ -209,22 +239,30 @@ async function addSchedule(e) {
     patient_name: f.get('patient_name'), caregiver_name: f.get('caregiver_name'),
     medicine_name: f.get('medicine_name'), dose: f.get('dose'),
     times: String(f.get('times')).split(',').map(s => s.trim()).filter(Boolean),
-    days: String(f.get('days') || '').split(',').map(s => Number(s)).filter(n => !Number.isNaN(n)),
+    // "Every day" has value "" and must stay an empty list (= daily in
+    // lib.js). Splitting "" would give [""] -> [0], Sunday only.
+    days: (() => { const raw = String(f.get('days') || '').trim(); return raw === '' ? [] : raw.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n)); })(),
     grace_minutes: Number(f.get('grace_minutes') || 30), notes: f.get('notes')
   };
   try { await api('/api/schedules', { method: 'POST', body: JSON.stringify(body) }); e.target.reset(); loadAll(); }
-  catch (err) { alert(err.message); }
+  catch (err) { showError(err.message); }
   return false;
 }
 async function addContact(e) {
   e.preventDefault();
   const f = new FormData(e.target);
   try { await api('/api/contacts', { method: 'POST', body: JSON.stringify({ name: f.get('name'), relation: f.get('relation'), phone: f.get('phone') }) }); e.target.reset(); loadAll(); }
-  catch (err) { alert(err.message); }
+  catch (err) { showError(err.message); }
   return false;
 }
 applyLang();
-setInterval(loadAll, 60000); // re-check missed doses every minute while open
+setInterval(() => {
+  // Re-check missed doses every minute while open, but never steal focus
+  // from someone typing in a form.
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')) return;
+  loadAll();
+}, 60000);
 </script>
 </body>
 </html>

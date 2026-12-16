@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-339933.svg)](https://nodejs.org/)
-[![Tests: 14 passing](https://img.shields.io/badge/tests-14%20passing-brightgreen.svg)](#testing)
+[![Tests: 15 passing](https://img.shields.io/badge/tests-15%20passing-brightgreen.svg)](#testing)
 
 ```
 $ node server.js
@@ -73,7 +73,7 @@ Verified live 3 Dec 2026 on a temporary database:
 | `server.js` | HTTP server + SQLite storage + all API routes |
 | `lib.js` | Pure scheduling helpers (time, grace window, validation) |
 | `public/index.html` | The whole UI: dashboard, schedule form, alerts, contacts, EN/KN toggle |
-| `tests/test.js` | 14 tests: unit + live HTTP end-to-end |
+| `tests/test.js` | 15 tests: unit + live HTTP end-to-end |
 | `package.json` | No dependencies; `npm start` / `npm test` |
 | `dose-dost.sqlite` | Created on first run (demo-seeded); delete to reset |
 
@@ -87,7 +87,7 @@ Verified live 3 Dec 2026 on a temporary database:
 npm test
 ```
 
-14 tests, all passing, verified 14 Dec 2026 — time parsing, weekday matching, grace-window logic, dose states, validation, three live HTTP end-to-end tests (double-mark rejected; missed dose → alert logged once; invalid schedule rejected + contacts CRUD), plus regression tests for every-day schedules producing doses on every weekday, the missed-dose sweep across midnight and past days, and 404/413 error handling.
+15 tests, all passing, verified 16 Dec 2026 — time parsing, weekday matching, grace-window logic, dose states, validation, three live HTTP end-to-end tests (double-mark rejected; missed dose → alert logged once; invalid schedule rejected + contacts CRUD), plus regression tests for every-day schedules producing doses on every weekday, the missed-dose sweep across midnight and past days, impossible calendar dates (31 Feb) being rejected instead of rolling over, and 404/413 error handling.
 
 ## Limits
 

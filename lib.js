@@ -53,7 +53,19 @@ function doseDeadline(dateStr, scheduledTime, graceMinutes) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
   if (!m) return null;
   const grace = Number.isFinite(graceMinutes) && graceMinutes >= 0 ? graceMinutes : 30;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, sched + grace);
+  const deadline = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, sched + grace);
+  // Date silently rolls impossible dates over (2026-02-31 becomes 3 Mar,
+  // 2026-13-01 becomes 1 Jan next year), which would mark a dose missed
+  // against a day that never existed. Reject anything whose calendar
+  // date does not round-trip; the grace window may still push the
+  // deadline itself past midnight, so compare against the dose date.
+  const doseDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (doseDate.getFullYear() !== Number(m[1])
+      || doseDate.getMonth() !== Number(m[2]) - 1
+      || doseDate.getDate() !== Number(m[3])) {
+    return null;
+  }
+  return deadline;
 }
 
 /**

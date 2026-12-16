@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { timeToMinutes, isScheduledToday, isMissed, isMissedOn, doseState, validateSchedule, dateKey } = require('../lib');
+const { timeToMinutes, isScheduledToday, isMissed, isMissedOn, doseDeadline, doseState, validateSchedule, dateKey } = require('../lib');
 const { createServer, refreshToday } = require('../server');
 
 // ---------- Pure logic ----------
@@ -70,6 +70,22 @@ test('isMissedOn handles late-night doses across midnight and past days', () => 
   assert.equal(isMissedOn('2026-12-01', '08:00', 30, 'pending', new Date(2026, 11, 4, 7, 0)), true); // past day
   assert.equal(isMissedOn('2026-12-04', '08:00', 30, 'pending', new Date(2026, 11, 4, 8, 15)), false); // within grace today
   assert.equal(isMissedOn('2026-12-03', '23:50', 30, 'taken', new Date(2026, 11, 4, 7, 0)), false); // taken never misses
+});
+
+test('doseDeadline rejects impossible calendar dates instead of rolling over', () => {
+  // Date would silently turn these into 3 Mar 2026 / 1 Jan 2027.
+  assert.equal(doseDeadline('2026-02-31', '08:00', 30), null);
+  assert.equal(doseDeadline('2026-13-01', '08:00', 30), null);
+  assert.equal(doseDeadline('2026-04-31', '08:00', 30), null);
+  // A dose on a non-existent day is never reported missed.
+  assert.equal(isMissedOn('2026-02-31', '08:00', 30, 'pending', new Date(2026, 2, 10)), false);
+  // Real dates still work, including a leap day and a grace window
+  // that pushes the deadline past midnight.
+  assert.equal(doseDeadline('2028-02-29', '08:00', 30).getDate(), 29);
+  const late = doseDeadline('2026-12-03', '23:50', 30);
+  assert.equal(late.getDate(), 4);
+  assert.equal(late.getHours(), 0);
+  assert.equal(late.getMinutes(), 20);
 });
 
 test('UI: "Every day" option parses to an empty days list, not [0] (Sunday only)', () => {

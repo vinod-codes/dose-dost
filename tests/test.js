@@ -288,3 +288,13 @@ test('HTTP: DELETE of nonexistent ids returns 404; oversize body returns 413', a
     server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('validateSchedule rejects the same dose time listed twice', () => {
+  const base = { patient_name: 'A', medicine_name: 'B', dose: '1 tablet' };
+  assert.ok(validateSchedule({ ...base, times: ['08:00', '08:00'] })
+    .some((e) => e.includes('only once')));
+  // A padded copy is the same time, not a second dose.
+  assert.ok(validateSchedule({ ...base, times: ['08:00', ' 08:00 '] })
+    .some((e) => e.includes('only once')));
+  assert.deepEqual(validateSchedule({ ...base, times: ['08:00', '20:00'] }), []);
+});

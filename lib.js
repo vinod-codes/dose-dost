@@ -114,6 +114,13 @@ function validateSchedule(s) {
     for (const t of s.times) {
       if (timeToMinutes(t) === null) errors.push(`Time "${t}" is not a valid HH:MM time.`);
     }
+    // The same dose time twice (including a padded copy like " 08:00 ",
+    // which timeToMinutes accepts) would create two dose rows for one
+    // dose, because the stored strings differ. Reject duplicates.
+    const seenTimes = new Set(s.times.map((t) => String(t).trim()));
+    if (seenTimes.size !== s.times.length) {
+      errors.push('Each dose time can be listed only once.');
+    }
   }
   if (s.days !== undefined && s.days !== null) {
     if (!Array.isArray(s.days) || s.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {

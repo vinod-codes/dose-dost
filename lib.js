@@ -105,9 +105,11 @@ function doseState(scheduledTime, graceMinutes, status, date = new Date()) {
 function validateSchedule(s) {
   const errors = [];
   if (!s || typeof s !== 'object') return ['Schedule is missing.'];
-  if (!s.patient_name || !String(s.patient_name).trim()) errors.push('Patient name is required.');
-  if (!s.medicine_name || !String(s.medicine_name).trim()) errors.push('Medicine name is required.');
-  if (!s.dose || !String(s.dose).trim()) errors.push('Dose is required (for example, "1 tablet").');
+  // These must be real strings: String({}) is "[object Object]", which
+  // would otherwise pass a truthiness check and be stored as the name.
+  if (typeof s.patient_name !== 'string' || !s.patient_name.trim()) errors.push('Patient name is required.');
+  if (typeof s.medicine_name !== 'string' || !s.medicine_name.trim()) errors.push('Medicine name is required.');
+  if (typeof s.dose !== 'string' || !s.dose.trim()) errors.push('Dose is required (for example, "1 tablet").');
   if (!Array.isArray(s.times) || s.times.length === 0) {
     errors.push('At least one time of day is required.');
   } else {

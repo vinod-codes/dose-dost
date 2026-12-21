@@ -298,3 +298,16 @@ test('validateSchedule rejects the same dose time listed twice', () => {
     .some((e) => e.includes('only once')));
   assert.deepEqual(validateSchedule({ ...base, times: ['08:00', '20:00'] }), []);
 });
+
+test('validateSchedule rejects non-string patient, medicine and dose values', () => {
+  const base = { patient_name: 'A', medicine_name: 'B', dose: '1 tablet', times: ['08:00'] };
+  // String({}) is "[object Object]" — truthy, so a plain presence check
+  // would store that as the patient's name.
+  assert.ok(validateSchedule({ ...base, patient_name: {} })
+    .some((e) => e.includes('Patient name')));
+  assert.ok(validateSchedule({ ...base, medicine_name: ['B'] })
+    .some((e) => e.includes('Medicine name')));
+  assert.ok(validateSchedule({ ...base, dose: 1 })
+    .some((e) => e.includes('Dose is required')));
+  assert.deepEqual(validateSchedule(base), []);
+});

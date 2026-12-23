@@ -311,3 +311,12 @@ test('validateSchedule rejects non-string patient, medicine and dose values', ()
     .some((e) => e.includes('Dose is required')));
   assert.deepEqual(validateSchedule(base), []);
 });
+
+test('validateSchedule rejects the same weekday listed twice', () => {
+  const base = { patient_name: 'A', medicine_name: 'B', dose: '1 tablet', times: ['08:00'] };
+  assert.ok(validateSchedule({ ...base, days: [1, 3, 1] })
+    .some((e) => e.includes('weekday')));
+  assert.deepEqual(validateSchedule({ ...base, days: [1, 3, 5] }), []);
+  // An empty days list still means every day, not an error.
+  assert.deepEqual(validateSchedule({ ...base, days: [] }), []);
+});

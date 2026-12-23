@@ -127,6 +127,10 @@ function validateSchedule(s) {
   if (s.days !== undefined && s.days !== null) {
     if (!Array.isArray(s.days) || s.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
       errors.push('Days must be weekday numbers 0 (Sunday) to 6 (Saturday).');
+    } else if (new Set(s.days).size !== s.days.length) {
+      // A weekday listed twice is a form mistake, not two schedules;
+      // reject it like duplicate dose times instead of storing it.
+      errors.push('Each weekday can be listed only once.');
     }
   }
   if (s.grace_minutes !== undefined && s.grace_minutes !== null) {

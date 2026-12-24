@@ -108,8 +108,13 @@ function validateSchedule(s) {
   // These must be real strings: String({}) is "[object Object]", which
   // would otherwise pass a truthiness check and be stored as the name.
   if (typeof s.patient_name !== 'string' || !s.patient_name.trim()) errors.push('Patient name is required.');
+  else if (s.patient_name.trim().length > 80) errors.push('Patient name must be at most 80 characters.');
   if (typeof s.medicine_name !== 'string' || !s.medicine_name.trim()) errors.push('Medicine name is required.');
+  else if (s.medicine_name.trim().length > 80) errors.push('Medicine name must be at most 80 characters.');
   if (typeof s.dose !== 'string' || !s.dose.trim()) errors.push('Dose is required (for example, "1 tablet").');
+  // Names and dose are shown on the big-button screen and in missed-dose
+  // alerts; cap them so a pasted paragraph cannot crowd out the dose.
+  else if (s.dose.trim().length > 40) errors.push('Dose must be at most 40 characters.');
   if (!Array.isArray(s.times) || s.times.length === 0) {
     errors.push('At least one time of day is required.');
   } else {

@@ -320,3 +320,20 @@ test('validateSchedule rejects the same weekday listed twice', () => {
   // An empty days list still means every day, not an error.
   assert.deepEqual(validateSchedule({ ...base, days: [] }), []);
 });
+
+test('validateSchedule caps patient, medicine and dose lengths', () => {
+  const base = { patient_name: 'A', medicine_name: 'B', dose: '1 tablet', times: ['08:00'] };
+  assert.ok(validateSchedule({ ...base, patient_name: 'x'.repeat(81) })
+    .some((e) => e.includes('Patient name must be at most 80')));
+  assert.ok(validateSchedule({ ...base, medicine_name: 'y'.repeat(81) })
+    .some((e) => e.includes('Medicine name must be at most 80')));
+  assert.ok(validateSchedule({ ...base, dose: 'z'.repeat(41) })
+    .some((e) => e.includes('Dose must be at most 40')));
+  // Exactly at the caps is still a valid schedule.
+  assert.deepEqual(validateSchedule({
+    ...base,
+    patient_name: 'x'.repeat(80),
+    medicine_name: 'y'.repeat(80),
+    dose: 'z'.repeat(40),
+  }), []);
+});

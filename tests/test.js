@@ -337,3 +337,22 @@ test('validateSchedule caps patient, medicine and dose lengths', () => {
     dose: 'z'.repeat(40),
   }), []);
 });
+
+test('HTTP: padded dose times are stored trimmed', async () => {
+  const { server, db, port, tmp } = await startTestServer();
+  try {
+    const created = await req(port, '/api/schedules', {
+      method: 'POST', body: JSON.stringify({
+        patient_name: 'Test Amma', medicine_name: 'PadMed', dose: '1 tablet',
+        times: [' 23:59 '], days: [],
+      }),
+    });
+    assert.equal(created.status, 201);
+    // Validation accepts the pasted padding; storage must not keep it.
+    assert.deepEqual(created.body.times, ['23:59']);
+    const today = await req(port, '/api/today');
+    assert.equal(today.body.doses[0].time, '23:59');
+  } finally {
+    server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

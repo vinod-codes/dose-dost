@@ -193,7 +193,10 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
             'INSERT INTO schedules (patient_name, medicine_name, dose, times, days, grace_minutes, caregiver_name, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
           ).run(
             String(body.patient_name).trim(), String(body.medicine_name).trim(), String(body.dose).trim(),
-            JSON.stringify(body.times), JSON.stringify(body.days || []),
+            // Store dose times trimmed: validation accepts a pasted
+            // " 08:00 ", and the padded string would otherwise be what
+            // dose rows, alerts and the big-button screen display.
+            JSON.stringify(body.times.map((t) => t.trim())), JSON.stringify(body.days || []),
             body.grace_minutes ?? 30, String(body.caregiver_name || '').trim(),
             String(body.notes || '').trim(), new Date().toISOString());
           return send(201, rowSchedule(db.prepare('SELECT * FROM schedules WHERE id = ?').get(r.lastInsertRowid)));

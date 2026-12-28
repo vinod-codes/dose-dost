@@ -138,6 +138,18 @@ function validateSchedule(s) {
       errors.push('Each weekday can be listed only once.');
     }
   }
+  // Caregiver name and notes are optional, but when given they must be
+  // text: the server stores String(value), so an object would be saved
+  // as "[object Object]" and shown on the dashboard. Cap them like the
+  // other fields so a pasted paragraph cannot crowd out the dose.
+  if (s.caregiver_name !== undefined && s.caregiver_name !== null) {
+    if (typeof s.caregiver_name !== 'string') errors.push('Caregiver name must be text.');
+    else if (s.caregiver_name.trim().length > 80) errors.push('Caregiver name must be at most 80 characters.');
+  }
+  if (s.notes !== undefined && s.notes !== null) {
+    if (typeof s.notes !== 'string') errors.push('Notes must be text.');
+    else if (s.notes.trim().length > 500) errors.push('Notes must be at most 500 characters.');
+  }
   if (s.grace_minutes !== undefined && s.grace_minutes !== null) {
     if (!Number.isInteger(s.grace_minutes) || s.grace_minutes < 0 || s.grace_minutes > 240) {
       errors.push('Grace window must be 0 to 240 minutes.');

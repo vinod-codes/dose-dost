@@ -356,3 +356,22 @@ test('HTTP: padded dose times are stored trimmed', async () => {
     server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('validateSchedule rejects non-string or over-long caregiver name and notes', () => {
+  const base = { patient_name: 'A', medicine_name: 'B', dose: '1 tablet', times: ['08:00'] };
+  // Optional fields, but an object would be stored as "[object Object]".
+  assert.ok(validateSchedule({ ...base, caregiver_name: {} })
+    .some((e) => e.includes('Caregiver name must be text')));
+  assert.ok(validateSchedule({ ...base, notes: ['with food'] })
+    .some((e) => e.includes('Notes must be text')));
+  assert.ok(validateSchedule({ ...base, caregiver_name: 'x'.repeat(81) })
+    .some((e) => e.includes('Caregiver name must be at most 80')));
+  assert.ok(validateSchedule({ ...base, notes: 'y'.repeat(501) })
+    .some((e) => e.includes('Notes must be at most 500')));
+  // Omitted, null and exactly-at-cap values are still valid.
+  assert.deepEqual(validateSchedule(base), []);
+  assert.deepEqual(validateSchedule({ ...base, caregiver_name: null, notes: null }), []);
+  assert.deepEqual(validateSchedule({
+    ...base, caregiver_name: 'x'.repeat(80), notes: 'y'.repeat(500),
+  }), []);
+});

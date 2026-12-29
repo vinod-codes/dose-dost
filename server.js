@@ -258,8 +258,17 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
         }
         if (req.method === 'POST' && url.pathname === '/api/contacts') {
           const body = await readBody();
-          if (!body.name || !String(body.name).trim() || !body.phone || !String(body.phone).trim()) {
+          // Contact fields must be real text within sane caps: String({})
+          // is "[object Object]", which would otherwise be saved as the
+          // emergency contact's name or phone number.
+          if (typeof body.name !== 'string' || !body.name.trim()
+              || typeof body.phone !== 'string' || !body.phone.trim()) {
             return send(400, { error: 'Name and phone are required.' });
+          }
+          if (body.name.trim().length > 80 || body.phone.trim().length > 20
+              || (body.relation !== undefined && body.relation !== null
+                  && (typeof body.relation !== 'string' || body.relation.trim().length > 40))) {
+            return send(400, { error: 'Contact name, relation or phone is too long.' });
           }
           const r = db.prepare('INSERT INTO contacts (name, relation, phone, created_at) VALUES (?, ?, ?, ?)')
             .run(String(body.name).trim(), String(body.relation || '').trim(), String(body.phone).trim(), new Date().toISOString());

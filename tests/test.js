@@ -375,3 +375,31 @@ test('validateSchedule rejects non-string or over-long caregiver name and notes'
     ...base, caregiver_name: 'x'.repeat(80), notes: 'y'.repeat(500),
   }), []);
 });
+
+test('HTTP: non-string or over-long contact fields are rejected', async () => {
+  const { server, db, port, tmp } = await startTestServer();
+  try {
+    // An object name/phone would have been stored as "[object Object]".
+    for (const body of [
+      { name: { first: 'Asha' }, phone: '9000000000' },
+      { name: 'Asha', phone: 9000000000 },
+      { name: 'x'.repeat(81), phone: '9000000000' },
+      { name: 'Asha', phone: '9'.repeat(21) },
+      { name: 'Asha', phone: '9000000000', relation: ['daughter'] },
+    ]) {
+      const res = await req(port, '/api/contacts', { method: 'POST', body: JSON.stringify(body) });
+      assert.equal(res.status, 400);
+    }
+    assert.equal((await req(port, '/api/contacts')).body.length, 0);
+    // A normal contact still saves, trimmed.
+    const ok = await req(port, '/api/contacts', {
+      method: 'POST',
+      body: JSON.stringify({ name: '  Asha  ', relation: 'daughter', phone: ' 9000000000 ' }),
+    });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.name, 'Asha');
+    assert.equal(ok.body.phone, '9000000000');
+  } finally {
+    server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

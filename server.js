@@ -270,6 +270,15 @@ function createServer(dbPath = DB_PATH, { seed = true } = {}) {
                   && (typeof body.relation !== 'string' || body.relation.trim().length > 40))) {
             return send(400, { error: 'Contact name, relation or phone is too long.' });
           }
+          // The phone is what the family actually dials in an emergency:
+          // reject letters and other non-phone characters, and numbers
+          // with too few (or implausibly many) digits, instead of saving
+          // "call-me-maybe" as an emergency contact.
+          const phoneDigits = body.phone.replace(/\D/g, '');
+          if (!/^\+?[0-9\s()-]+$/.test(body.phone.trim())
+              || phoneDigits.length < 7 || phoneDigits.length > 15) {
+            return send(400, { error: 'Phone must be a valid phone number.' });
+          }
           const r = db.prepare('INSERT INTO contacts (name, relation, phone, created_at) VALUES (?, ?, ?, ?)')
             .run(String(body.name).trim(), String(body.relation || '').trim(), String(body.phone).trim(), new Date().toISOString());
           return send(201, db.prepare('SELECT * FROM contacts WHERE id = ?').get(r.lastInsertRowid));

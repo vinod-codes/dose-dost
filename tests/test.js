@@ -403,3 +403,27 @@ test('HTTP: non-string or over-long contact fields are rejected', async () => {
     server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('HTTP: contact phone must be a real phone number, not letters', async () => {
+  const { server, db, port, tmp } = await startTestServer();
+  try {
+    // The emergency-contact phone is what the family dials; letters or
+    // a handful of digits used to be saved as-is.
+    for (const phone of ['call-me-maybe', '12345', '90000abc00', '+91 9000']) {
+      const res = await req(port, '/api/contacts', {
+        method: 'POST', body: JSON.stringify({ name: 'Asha', phone }),
+      });
+      assert.equal(res.status, 400, `phone ${phone} should be rejected`);
+    }
+    assert.equal((await req(port, '/api/contacts')).body.length, 0);
+    // Ordinary formats still save: country code, spaces, hyphens.
+    for (const phone of ['+91 90000 00001', '080-4115-1234', '9000000000']) {
+      const res = await req(port, '/api/contacts', {
+        method: 'POST', body: JSON.stringify({ name: 'Asha', phone }),
+      });
+      assert.equal(res.status, 201, `phone ${phone} should be accepted`);
+    }
+  } finally {
+    server.close(); db.close(); fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
